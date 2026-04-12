@@ -14,6 +14,8 @@
 			<h1><a href="./">PASS<span>GEN</span></a></h1>
 			<ul class="menu">
 				<li><label class="btn" for="qrCodeInput" title="Upload boarding pass QR-Code"><span class="mdi--qrcode-plus"></span></label>
+				<li><button class="btn" title="Scan barcode with camera" onclick="openCameraScanner()"><span class="mdi--camera"></span></button>
+				<li><button class="btn" title="Enter decoded barcode text" onclick="openPasteModal()"><span class="mdi--clipboard-paste"></span></button>
 				<li><a class="btn" href="#open-modal"><span class="mdi--edit"></span></a>
 				<li><a class="btn" title="Permalink to save in bookmark" id="bookmark" href="#"><span class="mdi--bookmark-plus"></span></a>
 			</ul>
@@ -26,6 +28,24 @@
 						<img id="theimg2" src="./img/loading.gif" />
 						<canvas style="display:none;" id="theimg3"></canvas>
 						<div id="textEdit"></div>
+					</div>
+					<div class="qr-actions">
+						<button class="save-btn" onclick="saveQRAsImage()" title="Save QR code as image">
+							<span class="mdi--download"></span> Save Image
+						</button>
+					</div>
+					<div class="name-override-card">
+						<div class="name-override-label">Name Override</div>
+						<div class="name-override-row">
+							<div class="name-override-field">
+								<label for="overrideFirstName">First Name</label>
+								<input id="overrideFirstName" type="text" placeholder="John" oninput="applyNameOverride()">
+							</div>
+							<div class="name-override-field">
+								<label for="overrideLastName">Last Name</label>
+								<input id="overrideLastName" type="text" placeholder="Doe" oninput="applyNameOverride()">
+							</div>
+						</div>
 					</div>
 				</div>
 				<div id="open-modal" class="modal-window">
@@ -119,6 +139,19 @@
 						</div>
 					</div>
 				</div>
+				<div id="paste-modal" class="paste-modal hide">
+					<div class="paste-modal-overlay" onclick="closePasteModal()"></div>
+					<div class="paste-modal-box">
+						<button class="modal-close" onclick="closePasteModal()" title="Close"><span class="mdi--close-thick"></span></button>
+						<h2>Barcode Text</h2>
+						<p id="paste-modal-err" class="paste-modal-err hide"></p>
+						<textarea id="barcodeTextarea" placeholder="Paste or type decoded barcode string here…" rows="4"></textarea>
+						<div class="paste-modal-actions">
+							<button class="paste-btn-clipboard" onclick="pasteFromClipboard()" title="Paste from clipboard"><span class="mdi--clipboard-paste"></span> Paste</button>
+							<button class="paste-btn-apply" onclick="applyBarcodeText()">Apply</button>
+						</div>
+					</div>
+				</div>
 				<div class="push"></div>
 			</main>
 		</div>
@@ -127,7 +160,17 @@
 		</footer>
 		
 		
-		<div id="reader" width="600px" height="600px" class="hide"></div>
+		<div id="camera-modal" class="camera-modal hide">
+			<div class="camera-modal-overlay" onclick="closeCameraScanner()"></div>
+			<div class="camera-modal-box">
+				<div class="camera-modal-header">
+					<h2>Scan Barcode</h2>
+					<button class="modal-close" onclick="closeCameraScanner()" title="Close"><span class="mdi--close-thick"></span></button>
+				</div>
+				<div id="reader"></div>
+				<p class="camera-hint">Point at the barcode on your boarding pass</p>
+			</div>
+		</div>
 		<input type="file" id="qrCodeInput" accept="image/*" onchange="loadQRCode(this)">
 
 		<script src="./js/qrcode-generator.js"></script>

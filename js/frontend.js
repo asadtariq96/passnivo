@@ -238,25 +238,164 @@ function getRandomArbitrary(min, max) {
 	return Math.round(Math.random() * (max - min) + min);
 }
 
+function parseBarcodeText(text) {
+	fields.name 	= text.substring(2, 22)
+	fields.bookRef 	= text.substring(23, 29).trim()
+	fields.from 	= text.substring(30, 33).trim()
+	fields.to 		= text.substring(33, 36).trim()
+	fields.fOp 		= text.substring(36, 39).trim()
+	fields.fNum 	= text.substring(39, 44).trim()
+	fields.seat 	= text.substring(49, 52).trim()
+	fields.cls 		= text.substring(47, 48).trim()
+	fields.date 	= text.substring(44, 47).trim()
+	fields.seqNum 	= text.substring(52, 56).trim()
+
+	// Apply name override if either field is filled
+	var overrideFirst = document.getElementById('overrideFirstName').value.trim().toUpperCase()
+	var overrideLast  = document.getElementById('overrideLastName').value.trim().toUpperCase()
+	if (overrideFirst || overrideLast) {
+		var parts = fields.name.trim().split('/')
+		var last  = overrideLast  || (parts[0] ? parts[0].trim() : '')
+		var first = overrideFirst || (parts[1] ? parts[1].trim() : '')
+		fields.name = last + '/' + first
+	}
+
+	document.getElementById("dateEd").value = getDateFromDays(fields.date)
+	format()
+}
+
+function applyNameOverride() {
+	var overrideFirst = document.getElementById('overrideFirstName').value.trim().toUpperCase()
+	var overrideLast  = document.getElementById('overrideLastName').value.trim().toUpperCase()
+	if (!overrideFirst && !overrideLast) {
+		// Override cleared — restore from settings modal inputs
+		formatName(true)
+		return
+	}
+	var parts = fields.name.trim().split('/')
+	var last  = overrideLast  || (parts[0] ? parts[0].trim() : '')
+	var first = overrideFirst || (parts[1] ? parts[1].trim() : '')
+	fields.name = last + '/' + first
+	format()
+}
+
+function saveQRAsImage() {
+	var canvas = document.getElementById('theimg3')
+	if (!canvas.width || !canvas.height) {
+		err('No QR code to save yet.')
+		return
+	}
+	try {
+		var name = (fields.name || 'qr').replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()
+		var link = document.createElement('a')
+		link.download = 'boarding-pass-' + name + '.png'
+		link.href = canvas.toDataURL('image/png')
+		link.click()
+	} catch(e) {
+		// Canvas tainted — fall back to SVG download
+		var img = document.getElementById('theimg2')
+		var link = document.createElement('a')
+		link.download = 'boarding-pass-qr.svg'
+		link.href = img.src
+		link.click()
+	}
+}
+
+function openPasteModal() {
+	pasteModalErrClear()
+	document.getElementById('paste-modal').classList.remove('hide')
+	document.getElementById('barcodeTextarea').focus()
+}
+
+function closePasteModal() {
+	document.getElementById('paste-modal').classList.add('hide')
+	document.getElementById('barcodeTextarea').value = ''
+	pasteModalErrClear()
+}
+
+function pasteModalErr(msg) {
+	var el = document.getElementById('paste-modal-err')
+	el.textContent = msg
+	el.classList.remove('hide')
+}
+
+function pasteModalErrClear() {
+	var el = document.getElementById('paste-modal-err')
+	el.textContent = ''
+	el.classList.add('hide')
+}
+
+function pasteFromClipboard() {
+	pasteModalErrClear()
+	var ta = document.getElementById('barcodeTextarea')
+
+	if (!navigator.clipboard || !navigator.clipboard.readText) {
+		pasteModalErr('Clipboard API unavailable — use Cmd+V / Ctrl+V in the box.')
+		ta.focus()
+		return
+	}
+
+	navigator.clipboard.readText()
+		.then(function(text) {
+			if (!text || text.length === 0) {
+				pasteModalErr('Clipboard is empty.')
+				return
+			}
+			ta.value = text
+		})
+		.catch(function(e) {
+			pasteModalErr('Clipboard access denied (' + e.name + ') — use Cmd+V / Ctrl+V in the box.')
+		})
+}
+
+function applyBarcodeText() {
+	errclear()
+	var text = document.getElementById('barcodeTextarea').value.trim()
+	if (!text) {
+		err('No barcode text entered.')
+		return
+	}
+	closePasteModal()
+	parseBarcodeText(text)
+}
+
+function openCameraScanner() {
+	errclear()
+	var modal = document.getElementById('camera-modal')
+	modal.classList.remove('hide')
+
+	html5QrCode.start(
+		{ facingMode: "environment" },
+		{
+			fps: 10,
+			qrbox: { width: 280, height: 120 }
+		},
+		function(decodedText) {
+			closeCameraScanner()
+			parseBarcodeText(decodedText)
+		},
+		function() { /* per-frame miss, ignore */ }
+	).catch(function(e) {
+		modal.classList.add('hide')
+		err('Camera error: ' + (e.message || e))
+	})
+}
+
+function closeCameraScanner() {
+	document.getElementById('camera-modal').classList.add('hide')
+	if (html5QrCode.isScanning) {
+		html5QrCode.stop().catch(function() {})
+	}
+}
+
 function loadQRCode(doRun) {
 	errclear()
 	if (doRun.files.length == 0) return;
-	
+
 	// Scan QR Code
 	html5QrCode.scanFile(doRun.files[0], false)
 	.then(qr_code_val => {
-		fields.name 	= qr_code_val.substring(2, 22)
-		fields.bookRef 	= qr_code_val.substring(23, 29).trim()
-		fields.from 	= qr_code_val.substring(30, 33).trim()
-		fields.to 		= qr_code_val.substring(33, 36).trim()
-		fields.fOp 		= qr_code_val.substring(36, 39).trim()
-		fields.fNum 	= qr_code_val.substring(39, 44).trim()
-		fields.seat 	= qr_code_val.substring(49, 52).trim()
-		fields.cls 		= qr_code_val.substring(47, 48).trim()
-		fields.date 	= qr_code_val.substring(44, 47).trim()
-		fields.seqNum 	= qr_code_val.substring(52, 56).trim()
-		document.getElementById("dateEd").value = getDateFromDays(fields.date)
-		if (doRun) format()
+		parseBarcodeText(qr_code_val)
 	})
 	.catch(msg => {
 		err('Error scanning file. Crop only to QR-Code part.')
