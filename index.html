@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="en">
 	<head>
 		<meta charset="UTF-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,13 +7,12 @@
 		<meta name="description" content="Flight Boarding Pass QR Code Generator that can create any Boarding Code for any flight.">
 		<link rel="stylesheet" href="./css/style.css" />
 		<link rel="icon" href="./img/favicon.png">
-		<meta name="viewport" content="width=device-width, user-scalable=no">
 	</head>
 	<body id="body" onload="start()" >
 		<header>
 			<h1><a href="./">PASS<span>GEN</span></a></h1>
 			<ul class="menu">
-				<li><label class="btn" for="qrCodeInput" title="Upload boarding pass QR-Code"><span class="mdi--qrcode-plus"></span></label>
+				<li><label class="btn" for="qrCodeInput" title="Upload, paste or drop a boarding pass image"><span class="mdi--qrcode-plus"></span></label>
 				<li><button class="btn" title="Scan barcode with camera" onclick="openCameraScanner()"><span class="mdi--camera"></span></button>
 				<li><button class="btn" title="Enter decoded barcode text" onclick="openPasteModal()"><span class="mdi--clipboard-paste"></span></button>
 				<li><a class="btn" href="#open-modal"><span class="mdi--edit"></span></a>
@@ -56,43 +55,43 @@
 						<div id="inputArea">
 							<div class="row">
 								<div class="column">
-									<label for="firstName">First name</label>
+									<label for="firstNameEd">First name</label>
 									<input id="firstNameEd" name="firstName" type="text" value="" placeholder="John" oninput="formatName(true)">
 								</div>
 								<div class="column">
-									<label for="firstName">Last name</label>
+									<label for="lastNameEd">Last name</label>
 									<input id="lastNameEd" name="lastName" type="text" value="" placeholder="Doe" oninput="formatName(true)">
 								</div>
 								<div class="column">
-									<label for="bookingRef">Booking-Ref</label>
+									<label for="bookRefEd">Booking-Ref</label>
 									<input id="bookRefEd" name="bookingRef" type="text" value="" placeholder="XYZ123" oninput="formatField('bookRef', true)">
 								</div>
 								<div class="column">
-									<label for="date">Date</label>
-									<input id="dateEd" for="date" type="date" oninput="formatDay(true)">
+									<label for="dateEd">Date</label>
+									<input id="dateEd" type="date" oninput="formatDay(true)">
 								</div>
 								<div class="column">
-									<label for="from">From</label>
+									<label for="fromEd">From</label>
 									<input id="fromEd" name="for" type="text" value="" placeholder="HAM" oninput="formatField('from', true)">
 								</div>
 								<div class="column">
-									<label for="to">To</label>
-									<input id="toEd" for="to" type="text" value="" placeholder="FRA" oninput="formatField('to', true)">
+									<label for="toEd">To</label>
+									<input id="toEd" type="text" value="" placeholder="FRA" oninput="formatField('to', true)">
 								</div>
 								<div class="column">
-									<label for="flightOps">Flight Operator</label>
+									<label for="fOpEd">Flight Operator</label>
 									<input id="fOpEd" name="flightOps" type="text" placeholder="LH" value="" oninput="formatField('fOp',true)">
 								</div>
 								<div class="column">
-									<label for="number">Flightnumber</label>
+									<label for="fNumEd">Flightnumber</label>
 									<input id="fNumEd" name="number" type="text" value="" placeholder="1234" oninput="formatField('fNum', true)">
 								</div>
 								<div class="column">
-									<label for="seat">Seat</label>
+									<label for="seatNumEd">Seat</label>
 									<input id="seatNumEd" name="seat" type="text" value="" placeholder="35A" oninput="formatSeat(true)">
 								</div>
 								<div class="column">
-									<label for="class">Class</label>
+									<label for="classSel">Class</label>
 									<select id="classSel" name="class" onchange="formatClass(true)">
 										<option value="Y">Economy</option>
 										<option value="C">Business</option>
@@ -100,7 +99,7 @@
 									</select>
 								</div>
 								<div class="column hide">
-									<label for="seqNum">Sequence Number</label>
+									<label for="seqNumEd">Sequence Number</label>
 									<input name="seqNum" id="seqNumEd" value="0000" onchange="formatField('seqNum', true)">
 								</div>
 								<div class="column hide">
@@ -125,11 +124,11 @@
 
 							<div class="row">
 								<div class="column">
-									<label for="size">Render size</label>
+									<label for="symSize">Render size</label>
 									<input id="symSize" name="size" type="number" onchange="update()" value="11">
 								</div>
 								<div class="column">
-									<label for="format">QR Code Format</label>
+									<label for="codeTypeSel">QR Code Format</label>
 									<select name="format" id="codeTypeSel" onchange="typeUpdate()">
 										<option value="0">aztec</option>
 										<option value="1">pdf417</option>
@@ -167,14 +166,24 @@
 					<h2>Scan Barcode</h2>
 					<button class="modal-close" onclick="closeCameraScanner()" title="Close"><span class="mdi--close-thick"></span></button>
 				</div>
-				<div id="reader"></div>
-				<p class="camera-hint">Point at the barcode on your boarding pass</p>
+				<div class="camera-view">
+					<video id="camera-video" playsinline muted autoplay></video>
+					<div class="camera-frame"></div>
+					<div class="camera-controls">
+						<button id="camera-torch" class="camera-btn hide" onclick="toggleTorch()" title="Toggle flashlight"><span class="mdi--flashlight"></span></button>
+						<label id="camera-zoom-wrap" class="camera-zoom hide" title="Zoom">
+							<input id="camera-zoom" type="range" oninput="setCameraZoom(this.value)">
+						</label>
+						<button id="camera-switch" class="camera-btn hide" onclick="switchCamera()" title="Switch camera"><span class="mdi--camera-flip"></span></button>
+					</div>
+				</div>
+				<p class="camera-hint">Fill the frame with the barcode. Too blurry up close? Move back and zoom in.</p>
 			</div>
 		</div>
 		<input type="file" id="qrCodeInput" accept="image/*" onchange="loadQRCode(this)">
 
 		<script src="./js/qrcode-generator.js"></script>
-		<script src="./js/html5-qrcode.js"></script>
+		<script src="./js/scanner.js"></script>
 		<script src="./js/frontend.js"></script>
 	</body>
 </html>

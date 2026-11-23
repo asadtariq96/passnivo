@@ -6,7 +6,7 @@ This is a frontend for the Barcode Generator from [Shooshx](https://github.com/s
 
 * Responsive lightweight UI
 * A way to save permalink for generated QR Code
-* Upload existing QR Code (cropped)
+* Read an existing boarding pass barcode (Aztec, PDF417, QR, Data Matrix) from the camera, an uploaded image, a pasted screenshot or a dropped file, using [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) via [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) and the browser's native `BarcodeDetector` where available
 * Settings modal box
 
 You can open the tool [here](https://bitnulleins.github.io/BoardingPass-QR-Code-Generator/).

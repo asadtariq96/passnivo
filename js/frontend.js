@@ -1,7 +1,5 @@
 "use strict"
 
-const html5QrCode = new Html5Qrcode("reader");
-
 var textOut = null
 var textIn = ""
 var fields = {}
@@ -54,7 +52,7 @@ function update_bookmark(queries) {
 
 function errclear() {
 	errMsg.innerHTML = ''
-	errMsg.style.display = 'hidden'
+	errMsg.style.display = 'none'
 }
 function err(msg) {
 	if (errMsg.innerHTML == '') {
@@ -87,28 +85,29 @@ function update(fromRaw)
 	
 	if (!fromRaw)
 		textEdit.innerHTML = textIn
-		else
-			textIn = textEdit.value
-			var ecc =  parseInt(eccSelect.value)
-			var ssize = parseInt(symSize.value)  // if this is 0, ecc is used
-			var btype = parseInt(codeTypeSel.value)
-			run(btype, textIn, ecc, ssize)
+	else
+		textIn = textEdit.value
 
-			theimg2.onload = function() {
-				theimg3.width = theimg2.width
-				theimg3.height = theimg2.height
-				ctx.drawImage(theimg2, 0, 0)
-			}
+	var ecc = parseInt(eccSelect.value)
+	var ssize = parseInt(symSize.value)  // if this is 0, ecc is used
+	var btype = parseInt(codeTypeSel.value)
+	run(btype, textIn, ecc, ssize)
 
-			var b = new Blob([textOut], {type: "image/svg+xml"});
-	var reader = new FileReader();
-	reader.onload = function(e) { 
-		theimg2.src = e.target.result 
+	theimg2.onload = function() {
+		theimg3.width = theimg2.width
+		theimg3.height = theimg2.height
+		ctx.drawImage(theimg2, 0, 0)
+	}
+
+	var b = new Blob([textOut], {type: "image/svg+xml"})
+	var reader = new FileReader()
+	reader.onload = function(e) {
+		theimg2.src = e.target.result
 	}
 	reader.onerror = function(e) {
 		console.log(e)
 	}
-	reader.readAsDataURL(b); // read as data URL since we want to put it in an img src
+	reader.readAsDataURL(b) // read as data URL since we want to put it in an img src
 
 }
 
@@ -160,19 +159,19 @@ function formatField(name, doRun) {
 	var v = document.getElementById(name + "Ed").value
 	if (v.length > def.pad)
 		err('"' + def.desc + '" longer than ' + def.pad + " chars")
-		fields[name] = v
-		if (doRun) format()
+	fields[name] = v
+	if (doRun) format()
 }
 
 function formatName(doRun) {
 	errclear()
 	if (lastNameEd.value.length > 18) // need space for slash and last name
-		err("first name longer than 18 charcters")
-		var v = lastNameEd.value + "/" + firstNameEd.value
-		if (v.length > 20)
-			err("first+last name longer than 20 characters")
-			fields.name = v
-			if (doRun) format()
+		err("last name longer than 18 characters")
+	var v = lastNameEd.value + "/" + firstNameEd.value
+	if (v.length > 20)
+		err("first+last name longer than 20 characters")
+	fields.name = v
+	if (doRun) format()
 }
 
 function formatDay(doRun) {
@@ -197,8 +196,6 @@ function dayOfYear(yr, mon, mday)
 
 function getDateFromDays(days) {
 	var actualYear = new Date().getFullYear()
-	console.log(new Date(actualYear, 0, days))
-	console.log(new Date(actualYear, 0, days).toLocaleString('sv').substring(0, 10))
 	return new Date(actualYear, 0, days).toLocaleString('sv').substring(0, 10)
 }
 
@@ -211,21 +208,21 @@ function formatSeat(doRun) {
 	var n = seatNumEd.value
 	if (n.length > 4)
 		err("Seat longer than 4 chars")
-		fields.seat = n
-		if (doRun) format()
+	fields.seat = n
+	if (doRun) format()
 }
 function formatSeqNum(doRun) {
 	errclear()
 	var n = "0" + getRandomArbitrary(300,500)
 	if (n.length > 4)
-		err("Seq number longer than 4 chars")    
-		if (seqNumEd.value == '0000') {
-			document.getElementById('seqNumEd').value = n
-		} else {
-			fields.seqNum = seqNumEd.value
-		}
-		if (doRun) format()
-}    
+		err("Seq number longer than 4 chars")
+	if (seqNumEd.value == '0000') {
+		document.getElementById('seqNumEd').value = n
+	} else {
+		fields.seqNum = seqNumEd.value
+	}
+	if (doRun) format()
+}
 
 function typeUpdate() {
 	if (codeTypeSel.value == "0")
@@ -238,44 +235,66 @@ function getRandomArbitrary(min, max) {
 	return Math.round(Math.random() * (max - min) + min);
 }
 
+// IATA BCBP mandatory section, see the README for the field layout.
+function isBoardingPass(text) {
+	return /^M[1-9]/.test(text) && text.length >= 58
+}
+
+function stripLeadingZeros(s) {
+	return s.replace(/^0+(?=.)/, '')
+}
+
+function applyOverrideToName(name) {
+	var overrideFirst = document.getElementById('overrideFirstName').value.trim().toUpperCase()
+	var overrideLast  = document.getElementById('overrideLastName').value.trim().toUpperCase()
+	if (!overrideFirst && !overrideLast) return null
+	var parts = name.trim().split('/')
+	var last  = overrideLast  || (parts[0] ? parts[0].trim() : '')
+	var first = overrideFirst || (parts[1] ? parts[1].trim() : '')
+	return last + '/' + first
+}
+
 function parseBarcodeText(text) {
+	text = text.replace(/^\s+/, '')
+	if (!isBoardingPass(text)) {
+		err('Not a boarding pass barcode: "' + escapeHtml(text.substring(0, 40)) + (text.length > 40 ? '…' : '') + '"')
+		return false
+	}
+
+	var seq = text.substring(52, 57).trim()
+	if (seq.length > 4 && seq[0] === '0') seq = seq.substring(1)
+
 	fields.name 	= text.substring(2, 22)
-	fields.bookRef 	= text.substring(23, 29).trim()
+	fields.bookRef 	= text.substring(23, 30).trim()
 	fields.from 	= text.substring(30, 33).trim()
 	fields.to 		= text.substring(33, 36).trim()
 	fields.fOp 		= text.substring(36, 39).trim()
 	fields.fNum 	= text.substring(39, 44).trim()
-	fields.seat 	= text.substring(49, 52).trim()
-	fields.cls 		= text.substring(47, 48).trim()
 	fields.date 	= text.substring(44, 47).trim()
-	fields.seqNum 	= text.substring(52, 56).trim()
+	fields.cls 		= text.substring(47, 48).trim()
+	fields.seat 	= stripLeadingZeros(text.substring(48, 52).trim())
+	fields.seqNum 	= seq
 
-	// Apply name override if either field is filled
-	var overrideFirst = document.getElementById('overrideFirstName').value.trim().toUpperCase()
-	var overrideLast  = document.getElementById('overrideLastName').value.trim().toUpperCase()
-	if (overrideFirst || overrideLast) {
-		var parts = fields.name.trim().split('/')
-		var last  = overrideLast  || (parts[0] ? parts[0].trim() : '')
-		var first = overrideFirst || (parts[1] ? parts[1].trim() : '')
-		fields.name = last + '/' + first
-	}
+	fields.name = applyOverrideToName(fields.name) || fields.name
 
 	document.getElementById("dateEd").value = getDateFromDays(fields.date)
 	format()
+	return true
+}
+
+function escapeHtml(s) {
+	return s.replace(/[&<>"']/g, function(c) {
+		return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+	})
 }
 
 function applyNameOverride() {
-	var overrideFirst = document.getElementById('overrideFirstName').value.trim().toUpperCase()
-	var overrideLast  = document.getElementById('overrideLastName').value.trim().toUpperCase()
-	if (!overrideFirst && !overrideLast) {
-		// Override cleared — restore from settings modal inputs
+	var name = applyOverrideToName(fields.name)
+	if (!name) {
 		formatName(true)
 		return
 	}
-	var parts = fields.name.trim().split('/')
-	var last  = overrideLast  || (parts[0] ? parts[0].trim() : '')
-	var first = overrideFirst || (parts[1] ? parts[1].trim() : '')
-	fields.name = last + '/' + first
+	fields.name = name
 	format()
 }
 
@@ -359,46 +378,102 @@ function applyBarcodeText() {
 	parseBarcodeText(text)
 }
 
+function cameraElements() {
+	return {
+		video: document.getElementById('camera-video'),
+		torch: document.getElementById('camera-torch'),
+		switchCam: document.getElementById('camera-switch'),
+		zoom: document.getElementById('camera-zoom'),
+		zoomWrap: document.getElementById('camera-zoom-wrap')
+	}
+}
+
 function openCameraScanner() {
 	errclear()
 	var modal = document.getElementById('camera-modal')
 	modal.classList.remove('hide')
 
-	html5QrCode.start(
-		{ facingMode: "environment" },
-		{
-			fps: 10,
-			qrbox: { width: 280, height: 120 }
-		},
-		function(decodedText) {
-			closeCameraScanner()
-			parseBarcodeText(decodedText)
-		},
-		function() { /* per-frame miss, ignore */ }
-	).catch(function(e) {
-		modal.classList.add('hide')
-		err('Camera error: ' + (e.message || e))
+	BarcodeScanner.start(cameraElements(), function(text) {
+		closeCameraScanner()
+		parseBarcodeText(text)
+	}).catch(function(e) {
+		closeCameraScanner()
+		err('Camera error: ' + escapeHtml(cameraErrorMessage(e)))
 	})
+}
+
+function cameraErrorMessage(e) {
+	if (e && e.name === 'NotAllowedError') return 'permission denied. Allow camera access for this site and try again.'
+	if (e && e.name === 'NotFoundError') return 'no camera found.'
+	if (e && e.name === 'NotReadableError') return 'camera is in use by another app.'
+	return (e && e.message) || String(e)
 }
 
 function closeCameraScanner() {
 	document.getElementById('camera-modal').classList.add('hide')
-	if (html5QrCode.isScanning) {
-		html5QrCode.stop().catch(function() {})
-	}
+	BarcodeScanner.stop()
 }
 
-function loadQRCode(doRun) {
-	errclear()
-	if (doRun.files.length == 0) return;
-
-	// Scan QR Code
-	html5QrCode.scanFile(doRun.files[0], false)
-	.then(qr_code_val => {
-		parseBarcodeText(qr_code_val)
+function switchCamera() {
+	BarcodeScanner.switchCamera().catch(function(e) {
+		err('Camera error: ' + escapeHtml(cameraErrorMessage(e)))
 	})
-	.catch(msg => {
-		err('Error scanning file. Crop only to QR-Code part.')
-		console.log(`Error scanning file. Reason: ${msg}`)
-	});
 }
+
+function toggleTorch() {
+	BarcodeScanner.toggleTorch().catch(function() {})
+}
+
+function setCameraZoom(value) {
+	BarcodeScanner.setZoom(value)
+}
+
+function scanImage(blob) {
+	errclear()
+	return BarcodeScanner.decodeFile(blob)
+		.then(function(text) {
+			if (!text) {
+				err('No barcode found in the image. Try a sharper or larger picture.')
+				return
+			}
+			parseBarcodeText(text)
+		})
+		.catch(function(e) {
+			err('Error scanning image.')
+			console.log('Error scanning image', e)
+		})
+}
+
+function loadQRCode(input) {
+	if (input.files.length == 0) return
+	var file = input.files[0]
+	input.value = ''
+	scanImage(file)
+}
+
+document.addEventListener('paste', function(e) {
+	if (e.target && e.target.tagName === 'TEXTAREA') return
+	var items = (e.clipboardData && e.clipboardData.items) || []
+	for (var i = 0; i < items.length; i++) {
+		if (items[i].type.indexOf('image/') === 0) {
+			e.preventDefault()
+			scanImage(items[i].getAsFile())
+			return
+		}
+	}
+})
+
+document.addEventListener('dragover', function(e) {
+	e.preventDefault()
+})
+
+document.addEventListener('drop', function(e) {
+	var file = e.dataTransfer && e.dataTransfer.files[0]
+	if (!file || file.type.indexOf('image/') !== 0) return
+	e.preventDefault()
+	scanImage(file)
+})
+
+document.addEventListener('visibilitychange', function() {
+	if (document.hidden && BarcodeScanner.isRunning()) closeCameraScanner()
+})
