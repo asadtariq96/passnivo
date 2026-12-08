@@ -1,0 +1,32 @@
+[Unit]
+Description=Passnivo wallet pass signing service
+Documentation=https://github.com/asadtariq96/passnivo
+After=network.target
+
+[Service]
+Type=simple
+User=asad
+Group=asad
+WorkingDirectory=/home/asad/projects/passnivo
+Environment=PASSNIVO_WALLET_CONFIG=/etc/passnivo/wallet.json
+Environment=PASSNIVO_WALLET_BIND=127.0.0.1:8011
+ExecStart=/usr/bin/python3 server/wallet_server.py
+Restart=on-failure
+RestartSec=2
+
+# The service only needs to read the signed config + repo assets and sign with
+# keys it reads from /etc/passnivo. Keep everything else locked down.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadOnlyPaths=/etc/passnivo
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target

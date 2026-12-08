@@ -1,0 +1,816 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<title>Passnivo — scan a boarding pass, add it to your wallet</title>
+	<meta name="description" content="Scan a boarding pass barcode with your camera, or upload a screenshot, and add the pass to Apple Wallet or Google Wallet. You can also build a boarding-pass barcode from scratch. Everything runs in your browser.">
+	<meta name="theme-color" content="#f4f1ea">
+	<script>
+		// Apply the stored theme before first paint to avoid a flash.
+		(function () {
+			try {
+				var stored = (localStorage.getItem('passnivo:theme') || localStorage.getItem('passgen:theme'))
+				var dark = stored === 'dark' || (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+				document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
+			} catch (e) { /* private mode */ }
+		})()
+	</script>
+	<link rel="stylesheet" href="./css/style.css">
+	<link rel="manifest" href="./manifest.webmanifest">
+	<link rel="icon" href="./img/favicon.png">
+	<link rel="apple-touch-icon" href="./img/icons/apple-touch-icon.png">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="default">
+	<meta name="apple-mobile-web-app-title" content="Passnivo">
+	<meta name="mobile-web-app-capable" content="yes">
+</head>
+<body class="mode-scan" onload="start(); uiInit()">
+	<a class="skip-link" href="#main">Skip to content</a>
+	<h1 class="visually-hidden">Passnivo — boarding-pass barcode generator</h1>
+
+	<header class="topbar">
+		<div class="topbar-inner">
+			<a class="brand" href="./" aria-label="Passnivo home">
+				<svg class="brand-mark" viewBox="0 0 20 20" aria-hidden="true">
+					<rect class="bm-1" x="0" y="0" width="8.4" height="8.4" rx="2.1"/>
+					<rect class="bm-2" x="11.6" y="0" width="8.4" height="8.4" rx="2.1"/>
+					<rect class="bm-2" x="0" y="11.6" width="8.4" height="8.4" rx="2.1"/>
+					<rect class="bm-3" x="11.6" y="11.6" width="8.4" height="8.4" rx="2.1"/>
+				</svg>
+				<span class="brand-name">Passnivo</span>
+				<span class="brand-tag">Boarding-pass generator</span>
+			</a>
+
+			<nav class="topbar-actions" aria-label="Pass tools">
+				<div class="topbar-import" role="group" aria-label="Import an existing pass">
+					<button type="button" class="btn btn-ghost" onclick="openCameraScanner()" title="Scan a boarding-pass barcode with your camera">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg>
+						<span class="btn-label">Scan pass</span>
+					</button>
+					<button type="button" class="btn btn-ghost" onclick="triggerUpload()" title="Upload or drop a boarding-pass image">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.7" cy="9.7" r="1.5"/><path d="m4 17.5 4.6-4.6 3.4 3.4 2.6-2.6L20 18"/></svg>
+						<span class="btn-label">Upload</span>
+					</button>
+					<button type="button" class="btn btn-ghost" onclick="openPasteModal()" title="Paste a decoded barcode string">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1.2"/><path d="M16 5h1.5A2.5 2.5 0 0 1 20 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-11A2.5 2.5 0 0 1 6.5 5H8"/><path d="M8.5 12h7M8.5 15.5h4.5"/></svg>
+						<span class="btn-label">Paste text</span>
+					</button>
+				</div>
+				<button type="button" class="btn btn-ghost btn-import-mobile" onclick="openImportDialog()" title="Import an existing pass" aria-label="Import an existing pass">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9m0 0 3.5-3.5M12 12 8.5 8.5"/><path d="M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>
+					<span class="btn-label">Import</span>
+				</button>
+				<span class="topbar-rule" aria-hidden="true"></span>
+				<button type="button" class="btn btn-ghost btn-pass-count" id="passes-btn" onclick="openPassesDialog()" title="No saved passes yet" aria-label="My passes">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="13" rx="2.5"/><path d="M7 6V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/><path d="M7 11h6M7 14.5h4"/></svg>
+					<span class="btn-label">My passes</span>
+					<span class="count-badge hide" id="passes-count">0</span>
+				</button>
+				<button type="button" class="btn btn-ghost btn-square" onclick="openHelpDialog()" title="How Passnivo works" aria-label="Help — how Passnivo works">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 0 1 4.85.85c0 1.65-2.45 2.05-2.45 3.65"/><path d="M12 17.2h.01"/></svg>
+				</button>
+				<button type="button" class="btn btn-ghost btn-square" onclick="openAdvanced()" title="Options" aria-label="Options">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7M15 7h5M4 17h5M13 17h7"/><circle cx="13" cy="7" r="2.2"/><circle cx="11" cy="17" r="2.2"/></svg>
+				</button>
+			</nav>
+		</div>
+	</header>
+
+	<main id="main" class="layout">
+		<section id="scan-home" class="scan-home" aria-labelledby="scan-title">
+			<div class="scan-card">
+				<span class="scan-icon" aria-hidden="true">
+					<svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M7 9h3v3H7zM14 9h3v3h-3zM7 14h3v3H7zM14 14h1.5M17 14h.01M15 17h2"/></svg>
+				</span>
+				<div class="scan-copy">
+					<h2 id="scan-title">Scan your boarding pass</h2>
+					<p class="scan-lead">Point your camera at the barcode, or upload a screenshot. We decode it and can add it straight to Apple Wallet or Google Wallet — everything stays in your browser.</p>
+					<div class="scan-actions">
+						<button type="button" class="btn btn-primary scan-btn" onclick="openCameraScanner()">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg>
+							Scan with camera
+						</button>
+						<button type="button" class="btn btn-secondary scan-btn" onclick="triggerUpload()">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.7" cy="9.7" r="1.5"/><path d="m4 17.5 4.6-4.6 3.4 3.4 2.6-2.6L20 18"/></svg>
+							Upload image
+						</button>
+						<button type="button" class="btn btn-secondary scan-btn" onclick="openPasteModal()">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1.2"/><path d="M16 5h1.5A2.5 2.5 0 0 1 20 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-11A2.5 2.5 0 0 1 6.5 5H8"/><path d="M8.5 12h7M8.5 15.5h4.5"/></svg>
+							Paste text
+						</button>
+					</div>
+					<p class="scan-hint">Aztec · PDF417 · QR · Data Matrix — or drop an image anywhere on this page.</p>
+				</div>
+			</div>
+			<div class="scan-secondary">
+				<button type="button" class="btn btn-ghost" onclick="openPassesDialog()">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="13" rx="2.5"/><path d="M7 6V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/><path d="M7 11h6M7 14.5h4"/></svg>
+					My passes <span class="count-badge hide" id="passes-count-home">0</span>
+				</button>
+				<button type="button" class="btn btn-ghost" onclick="openEditor()">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14.5 5.5 4 4"/></svg>
+					Create or edit a pass manually
+				</button>
+				<button type="button" class="btn btn-ghost" onclick="loadExamplePass()">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3.4"/></svg>
+					See an example pass
+				</button>
+			</div>
+			<div class="scan-steps" aria-label="How it works">
+				<div class="scan-step">
+					<span class="scan-step-num">1</span>
+					<strong>Scan or upload</strong>
+					<p>Point at the barcode or drop a screenshot — Aztec, PDF417, QR and Data Matrix.</p>
+				</div>
+				<div class="scan-step">
+					<span class="scan-step-num">2</span>
+					<strong>Check the pass</strong>
+					<p>We decode the IATA fields and show the pass before anything is saved.</p>
+				</div>
+				<div class="scan-step">
+					<span class="scan-step-num">3</span>
+					<strong>Add to your wallet</strong>
+					<p>Send it to Apple Wallet or Google Wallet, or keep it offline in My passes.</p>
+				</div>
+			</div>
+		</section>
+
+		<div id="editor-head" class="editor-head hide">
+			<button type="button" class="btn btn-ghost" onclick="closeEditor()">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 8 12l6.5 7"/></svg>
+				Back to scan
+			</button>
+			<span class="editor-head-title">Create or edit a pass</span>
+			<button type="button" class="btn btn-ghost" onclick="openCameraScanner()">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg>
+				Scan instead
+			</button>
+		</div>
+
+		<section id="editing-banner" class="editing-banner hide" aria-live="polite">
+			<span class="editing-icon" aria-hidden="true">
+				<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14.5 5.5 4 4"/></svg>
+			</span>
+			<div class="editing-copy">
+				<strong>Editing saved pass</strong>
+				<span id="editing-summary">—</span>
+			</div>
+			<button type="button" class="btn btn-secondary" onclick="cancelEditPass()">Cancel edit</button>
+		</section>
+
+		<section class="card details" aria-labelledby="details-title">
+			<header class="card-head">
+				<div>
+					<p class="eyebrow">New pass</p>
+					<h2 id="details-title">Pass details</h2>
+				</div>
+				<p class="card-note">Encoded in your browser.<br>Nothing is uploaded.</p>
+			</header>
+
+			<form class="form" autocomplete="off" onsubmit="return false">
+				<div class="group" role="group" aria-labelledby="group-passenger">
+					<p class="group-title" id="group-passenger">Passenger</p>
+					<div class="grid grid-3">
+						<label class="field">
+							<span class="field-label">First name</span>
+							<input id="firstNameEd" type="text" placeholder="John" autocapitalize="characters" spellcheck="false" oninput="formatName(true)">
+						</label>
+						<label class="field">
+							<span class="field-label">Last name</span>
+							<input id="lastNameEd" type="text" placeholder="Doe" autocapitalize="characters" spellcheck="false" oninput="formatName(true)">
+						</label>
+						<label class="field field-span">
+							<span class="field-label">Booking reference</span>
+							<input id="bookRefEd" type="text" placeholder="XYZ123" autocapitalize="characters" spellcheck="false" oninput="formatField('bookRef', true)">
+						</label>
+					</div>
+				</div>
+
+				<div class="group" role="group" aria-labelledby="group-itinerary">
+					<p class="group-title" id="group-itinerary">Itinerary</p>
+
+					<div class="route-row">
+						<label class="field field-code">
+							<span class="field-label">From</span>
+							<input id="fromEd" type="text" placeholder="HAM" autocapitalize="characters" spellcheck="false" oninput="formatField('from', true)">
+						</label>
+						<div class="route-rule" aria-hidden="true">
+							<svg viewBox="0 0 24 24"><path d="M12 2.6 13.1 9l7.9 3.1v2.1l-7.9-.9.6 5.1 2.2 1.6v1.4L12 20.3l-3.9 1.1v-1.4l2.2-1.6.6-5.1-7.9.9v-2.1L11 9z"/></svg>
+						</div>
+						<label class="field field-code">
+							<span class="field-label">To</span>
+							<input id="toEd" type="text" placeholder="FRA" autocapitalize="characters" spellcheck="false" oninput="formatField('to', true)">
+						</label>
+					</div>
+
+					<div class="grid grid-2">
+						<label class="field field-code field-code-sm">
+							<span class="field-label">Airline</span>
+							<input id="fOpEd" type="text" placeholder="LH" autocapitalize="characters" spellcheck="false" oninput="formatField('fOp', true)">
+						</label>
+						<label class="field">
+							<span class="field-label">Flight number</span>
+							<input id="fNumEd" type="text" placeholder="1234" autocapitalize="characters" spellcheck="false" oninput="formatField('fNum', true)">
+						</label>
+						<label class="field">
+							<span class="field-label">Date</span>
+							<input id="dateEd" type="date" oninput="formatDay(true)">
+						</label>
+						<label class="field field-code field-code-sm">
+							<span class="field-label">Seat</span>
+							<input id="seatNumEd" type="text" placeholder="35A" autocapitalize="characters" spellcheck="false" oninput="formatSeat(true)">
+						</label>
+					</div>
+
+					<div class="grid grid-2">
+						<label class="field">
+							<span class="field-label">Departure time</span>
+							<input id="depTimeEd" type="time" oninput="formatTimes(true)">
+						</label>
+						<label class="field">
+							<span class="field-label">Arrival time</span>
+							<input id="arrTimeEd" type="time" oninput="formatTimes(true)">
+						</label>
+					</div>
+					<p class="micro">Times appear on the pass, printout and wallet pass — they are not part of the barcode.</p>
+
+					<div class="field">
+						<span class="field-label" id="cabin-label">Cabin</span>
+						<div class="seg seg-wide" role="group" aria-labelledby="cabin-label">
+							<button type="button" class="seg-btn is-active" data-cabin="Y" onclick="setTravelClass('Y')">Economy</button>
+							<button type="button" class="seg-btn" data-cabin="C" onclick="setTravelClass('C')">Business</button>
+							<button type="button" class="seg-btn" data-cabin="F" onclick="setTravelClass('F')">First</button>
+						</div>
+					</div>
+					<select id="classSel" class="visually-hidden" tabindex="-1" aria-hidden="true" onchange="formatClass(true)">
+						<option value="Y">Economy</option>
+						<option value="C">Business</option>
+						<option value="F">First</option>
+					</select>
+				</div>
+			</form>
+
+			<footer class="details-foot">
+				<p class="hint">Start from an existing pass with <strong>Scan pass</strong>, <strong>Upload</strong> or <strong>Paste text</strong>. Saved passes live under <strong>My passes</strong>.</p>
+			</footer>
+		</section>
+
+		<aside class="card preview" aria-labelledby="preview-title">
+			<div class="preview-top">
+				<div class="format-control">
+					<span class="format-label" id="format-label">Barcode format</span>
+					<div class="seg" role="group" aria-labelledby="format-label">
+						<button type="button" class="seg-btn is-active" data-format="0" onclick="setCodeType('0')" title="Aztec — used by most airlines">Aztec</button>
+						<button type="button" class="seg-btn" data-format="1" onclick="setCodeType('1')" title="PDF417 — legacy airline scanners">PDF417</button>
+						<button type="button" class="seg-btn" data-format="2" onclick="setCodeType('2')" title="Plain QR — reads in any QR scanner">QR</button>
+					</div>
+				</div>
+				<select id="codeTypeSel" class="visually-hidden" tabindex="-1" aria-hidden="true" onchange="typeUpdate()">
+					<option value="0">aztec</option>
+					<option value="1">pdf417</option>
+					<option value="2">qr</option>
+				</select>
+				<a id="bookmark" class="visually-hidden" href="?" aria-hidden="true" tabindex="-1"></a>
+			</div>
+
+			<h2 id="preview-title" class="visually-hidden">Barcode preview</h2>
+
+			<div id="errMsg" role="alert"></div>
+
+			<div class="pass-head">
+				<div class="pass-name-row">
+					<span class="pass-name" id="sum-name">Passenger</span>
+					<span class="pill" id="sum-cabin">Economy</span>
+				</div>
+				<div class="pass-route">
+					<div class="pass-airport">
+						<span class="pass-code" id="sum-from">—</span>
+						<span class="pass-time" id="sum-dep"></span>
+					</div>
+					<span class="route-rule" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.6 13.1 9l7.9 3.1v2.1l-7.9-.9.6 5.1 2.2 1.6v1.4L12 20.3l-3.9 1.1v-1.4l2.2-1.6.6-5.1-7.9.9v-2.1L11 9z"/></svg></span>
+					<div class="pass-airport pass-airport-end">
+						<span class="pass-code" id="sum-to">—</span>
+						<span class="pass-time" id="sum-arr"></span>
+					</div>
+				</div>
+				<div class="pass-meta">
+					<div class="meta"><span class="meta-k">Flight</span><span class="meta-v" id="sum-flight">—</span></div>
+					<div class="meta"><span class="meta-k">Seat</span><span class="meta-v" id="sum-seat">—</span></div>
+					<div class="meta"><span class="meta-k">Date</span><span class="meta-v" id="sum-date">—</span></div>
+				</div>
+			</div>
+
+			<div class="perforation" aria-hidden="true">
+				<span class="notch notch-l"></span>
+				<span class="notch notch-r"></span>
+			</div>
+
+			<div id="qrcode" class="qrcode is-incomplete is-empty">
+				<img id="theimg2" src="./img/loading.gif" alt="Generated boarding-pass barcode">
+				<canvas id="theimg3" aria-hidden="true"></canvas>
+				<div class="qr-empty" id="qr-empty">
+					<span class="qr-empty-icon" aria-hidden="true">
+						<svg viewBox="0 0 24 24"><path d="M4 5h5v5H4zM4 14h5v5H4zM15 4h5v6h-5zM16 15h4v5h-4zM11 11h2v2h-2zM11 17h2v2h-2zM17 11h2v2h-2z"/></svg>
+					</span>
+					<p class="qr-empty-title">Your barcode will appear here</p>
+					<p class="qr-empty-text">Fill in the pass details, or start from a boarding pass you already have.</p>
+					<div class="qr-empty-actions">
+						<button type="button" class="btn btn-secondary" onclick="loadExamplePass()">Load example</button>
+						<button type="button" class="btn btn-secondary" onclick="openCameraScanner()">Scan a pass</button>
+					</div>
+				</div>
+				<button type="button" class="qr-expand" onclick="openGateMode()" title="Show the code full-screen at the gate">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H4.5A1.5 1.5 0 0 0 3 4.5V8M16 3h3.5A1.5 1.5 0 0 1 21 4.5V8M8 21H4.5A1.5 1.5 0 0 1 3 19.5V16M16 21h3.5a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
+					<span>Full screen</span>
+				</button>
+			</div>
+
+			<div class="payload">
+				<span class="payload-tag">Raw</span>
+				<code id="textEdit"></code>
+				<button type="button" class="icon-btn icon-btn-sm" onclick="copyPayload()" title="Copy the raw barcode text" aria-label="Copy the raw barcode text">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5.5 15V6.5A2 2 0 0 1 7.5 4.5H15"/></svg>
+				</button>
+			</div>
+
+			<button type="button" class="btn btn-primary btn-block" onclick="saveQRAsImage()" title="Download the barcode as a PNG image">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg>
+				Save image
+			</button>
+			<div class="preview-sub-actions">
+				<button type="button" class="btn btn-secondary" onclick="saveCurrentPass()" title="Keep this pass in My passes — works offline">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="13" rx="2.5"/><path d="M7 6V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/><path d="M10 12.5h4M12 10.5v4"/></svg>
+					<span id="save-pass-label">Save to app</span>
+				</button>
+				<button type="button" class="btn btn-secondary" onclick="openWalletDialog()" title="Add to Apple Wallet or Google Wallet">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="17" cy="14.5" r="1.3"/></svg>
+					<span id="add-wallet-label">Add to Wallet</span>
+				</button>
+				<button type="button" class="btn btn-secondary" onclick="sharePass()" title="Share the pass image or a link">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0 4 4m-4-4L8 8"/><path d="M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13"/></svg>
+					Share
+				</button>
+				<button type="button" class="btn btn-secondary" onclick="printPass()" title="Print the pass or save it as PDF">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3.5h10V8"/><rect x="3.5" y="8" width="17" height="9" rx="2"/><path d="M7 14h10v6.5H7z"/></svg>
+					Print
+				</button>
+			</div>
+			<div class="preview-links">
+				<button type="button" class="link-btn" onclick="copyPermalink()" title="Copy a link that restores these details">Copy link</button>
+				<span aria-hidden="true">·</span>
+				<button type="button" class="link-btn" onclick="openInspector()" title="See every field encoded in the barcode">Inspect payload</button>
+				<span aria-hidden="true">·</span>
+				<button type="button" class="link-btn" onclick="openHelpDialog()">Help</button>
+			</div>
+
+			<p class="micro">Aztec for most airlines · PDF417 for legacy scanners · QR for plain readers</p>
+		</aside>
+	</main>
+
+	<footer class="footer">
+		<div class="footer-inner">
+			<p class="footer-lead">A boarding pass is personal data — think twice before sharing a screenshot.</p>
+			<p class="footer-meta">Runs locally in your browser · <button type="button" class="link-btn" onclick="installApp()">Install app</button> · <button type="button" class="link-btn" onclick="openHelpDialog()">How it works</button> · <a href="https://github.com/asadtariq96/passnivo" target="_blank" rel="noopener">Source on GitHub</a> · Use at your own risk</p>
+		</div>
+	</footer>
+
+	<!-- Advanced options -->
+	<dialog id="advanced-dialog" class="sheet" aria-labelledby="advanced-title">
+		<form method="dialog" class="sheet-form">
+			<header class="sheet-head">
+				<div>
+					<p class="eyebrow">Fine print</p>
+					<h2 id="advanced-title">Advanced</h2>
+				</div>
+				<button type="submit" class="icon-btn" aria-label="Close advanced options">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+				</button>
+			</header>
+			<div class="sheet-body">
+				<div class="group" role="group" aria-labelledby="group-render">
+					<p class="group-title" id="group-render">Rendering</p>
+					<div class="grid grid-2">
+						<label class="field">
+							<span class="field-label">Render size</span>
+							<input id="symSize" type="number" min="1" max="40" step="1" value="11" onchange="update()">
+						</label>
+					</div>
+					<p class="hint">Aztec defaults to 11, PDF417 to 6 columns.</p>
+				</div>
+
+				<div class="group" role="group" aria-labelledby="group-encoding">
+					<p class="group-title" id="group-encoding">Encoding</p>
+					<div class="grid grid-2">
+						<label class="field">
+							<span class="field-label">Sequence number</span>
+							<input id="seqNumEd" type="text" value="0000" spellcheck="false" onchange="formatField('seqNum', true)">
+						</label>
+						<label class="field">
+							<span class="field-label">Day of year</span>
+							<input id="dayOfYearEd" type="text" value="0" disabled>
+						</label>
+					</div>
+					<div class="visually-hidden">
+						<select id="eccSelect" onchange="update()" disabled>
+							<option value="0">-1</option>
+							<option value="0">0</option>
+							<option value="1">1</option>
+							<option value="2">2</option>
+							<option value="3">3</option>
+						</select>
+					</div>
+				</div>
+
+				<div class="group" role="group" aria-labelledby="group-appearance">
+					<p class="group-title" id="group-appearance">Appearance</p>
+					<div class="seg seg-wide" role="group" aria-label="Theme">
+						<button type="button" class="seg-btn" data-theme-value="auto" onclick="setTheme('auto')">Auto</button>
+						<button type="button" class="seg-btn" data-theme-value="light" onclick="setTheme('light')">Light</button>
+						<button type="button" class="seg-btn" data-theme-value="dark" onclick="setTheme('dark')">Dark</button>
+					</div>
+				</div>
+
+				<div class="group" role="group" aria-labelledby="group-payload">
+					<p class="group-title" id="group-payload">Payload</p>
+					<p class="hint">See exactly how the IATA fields map onto the raw barcode string.</p>
+					<button type="button" class="btn btn-secondary" onclick="openInspector()">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+						Inspect raw payload
+					</button>
+				</div>
+
+				<div class="group" role="group" aria-labelledby="group-override">
+					<p class="group-title" id="group-override">Name override</p>
+					<p class="hint">Applied after you scan, paste or upload an existing pass — handy when the decoded name is wrong.</p>
+					<div class="grid grid-2">
+						<label class="field">
+							<span class="field-label">First name</span>
+							<input id="overrideFirstName" type="text" placeholder="John" autocapitalize="characters" spellcheck="false" oninput="applyNameOverride()">
+						</label>
+						<label class="field">
+							<span class="field-label">Last name</span>
+							<input id="overrideLastName" type="text" placeholder="Doe" autocapitalize="characters" spellcheck="false" oninput="applyNameOverride()">
+						</label>
+					</div>
+				</div>
+			</div>
+			<footer class="sheet-foot">
+				<button type="submit" class="btn btn-primary btn-block">Done</button>
+			</footer>
+		</form>
+	</dialog>
+
+	<!-- Saved passes -->
+	<dialog id="passes-dialog" class="sheet" aria-labelledby="passes-title">
+		<div class="sheet-form">
+			<header class="sheet-head">
+				<div>
+					<p class="eyebrow">On this device</p>
+					<h2 id="passes-title">My passes</h2>
+				</div>
+				<button type="button" class="icon-btn" onclick="closePassesDialog()" aria-label="Close saved passes">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+				</button>
+			</header>
+			<div class="sheet-body" id="passes-list"></div>
+			<footer class="sheet-foot hide" id="passes-foot">
+				<button type="button" class="btn btn-ghost btn-block" onclick="clearSavedPasses()">Delete all saved passes</button>
+			</footer>
+		</div>
+	</dialog>
+
+	<!-- Wallet passes -->
+	<dialog id="wallet-dialog" class="install-dialog wallet-dialog" aria-labelledby="wallet-title">
+		<header class="dialog-head">
+			<h2 id="wallet-title">Add to wallet</h2>
+			<button type="button" class="icon-btn" onclick="closeWalletDialog()" aria-label="Close wallet options">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+			</button>
+		</header>
+		<div id="wallet-body" class="wallet-body"></div>
+	</dialog>
+
+	<!-- Install help (iOS / browsers without an install prompt) -->
+	<dialog id="install-help" class="install-dialog" aria-labelledby="install-help-title">
+		<header class="dialog-head">
+			<h2 id="install-help-title">Install Passnivo</h2>
+			<button type="button" class="icon-btn" onclick="closeInstallHelp()" aria-label="Close">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+			</button>
+		</header>
+		<p id="install-help-steps" class="hint">Tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p>
+		<p class="hint">It then opens full-screen and keeps working without a signal.</p>
+		<div class="dialog-actions">
+			<button type="button" class="btn btn-primary" onclick="closeInstallHelp()">Got it</button>
+		</div>
+	</dialog>
+
+	<!-- Camera scanner -->
+	<div id="camera-modal" class="overlay hide">
+		<div class="overlay-backdrop" onclick="closeCameraScanner()"></div>
+		<div class="dialog camera-dialog" role="dialog" aria-modal="true" aria-label="Scan barcode">
+			<header class="camera-head">
+				<h2>Scan a barcode</h2>
+				<button type="button" class="icon-btn" onclick="closeCameraScanner()" aria-label="Close scanner">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+				</button>
+			</header>
+			<div class="camera-view">
+				<video id="camera-video" playsinline muted autoplay></video>
+				<div class="camera-frame" aria-hidden="true"></div>
+				<div class="camera-controls">
+					<button type="button" id="camera-torch" class="round-btn hide" onclick="toggleTorch()" aria-label="Toggle flashlight">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2.5h6v3.2l-1.1 2v13.8h-3.8V7.7l-1.1-2z"/></svg>
+					</button>
+					<label id="camera-zoom-wrap" class="camera-zoom hide" aria-label="Zoom">
+						<input id="camera-zoom" type="range" oninput="setCameraZoom(this.value)">
+					</label>
+					<button type="button" id="camera-switch" class="round-btn hide" onclick="switchCamera()" aria-label="Switch camera">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6.5" width="18" height="13" rx="3"/><path d="M8.5 6.5 10 4h4l1.5 2.5"/><path d="M9.5 13h5M9.5 13l1.8-1.8M9.5 13l1.8 1.8M14.5 13l-1.8-1.8M14.5 13l-1.8 1.8"/></svg>
+					</button>
+				</div>
+			</div>
+			<p class="camera-hint">Fill the frame with the barcode. If it will not focus, move back and use zoom.</p>
+		</div>
+	</div>
+
+	<!-- Paste barcode text -->
+	<div id="paste-modal" class="overlay hide">
+		<div class="overlay-backdrop" onclick="closePasteModal()"></div>
+		<div class="dialog paste-dialog" role="dialog" aria-modal="true" aria-labelledby="paste-title">
+			<header class="dialog-head">
+				<h2 id="paste-title">Barcode text</h2>
+				<button type="button" class="icon-btn" onclick="closePasteModal()" aria-label="Close">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+				</button>
+			</header>
+			<p id="paste-modal-err" class="alert hide"></p>
+			<label class="field">
+				<span class="field-label">Decoded barcode string</span>
+				<textarea id="barcodeTextarea" rows="5" spellcheck="false" placeholder="M1DOE/JOHN EXYZ123 HAMFRA LH 1234 123Y035A0001 100"></textarea>
+			</label>
+			<div class="dialog-actions">
+				<button type="button" class="btn btn-ghost" onclick="pasteFromClipboard()">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1.2"/><path d="M16 5h1.5A2.5 2.5 0 0 1 20 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-11A2.5 2.5 0 0 1 6.5 5H8"/></svg>
+					Paste
+				</button>
+				<button type="button" class="btn btn-primary" onclick="applyBarcodeText()">Apply</button>
+			</div>
+		</div>
+	</div>
+
+	<!-- Raw payload inspector -->
+	<dialog id="inspector-dialog" class="install-dialog inspector-dialog" aria-labelledby="inspector-title">
+		<header class="dialog-head">
+			<h2 id="inspector-title">Raw payload</h2>
+			<button type="button" class="icon-btn" onclick="closeInspector()" aria-label="Close inspector">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+			</button>
+		</header>
+		<div id="inspector-body"></div>
+	</dialog>
+
+	<!-- Saved pass detail -->
+	<dialog id="pass-detail" class="pass-detail" aria-labelledby="pd-route">
+		<header class="pd-topbar">
+			<button type="button" class="icon-btn" onclick="closePassDetail()" aria-label="Back to My passes">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 8 12l6.5 7"/></svg>
+			</button>
+			<div class="pd-titles">
+				<h2 id="pd-route">— → —</h2>
+				<p id="pd-passenger">—</p>
+			</div>
+			<button type="button" class="icon-btn" data-pd-menu-toggle onclick="togglePdMenu()" aria-label="Pass actions" aria-haspopup="true">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/></svg>
+			</button>
+		</header>
+
+		<div class="pd-menu hide" id="pd-menu" role="menu" aria-label="Pass actions">
+			<button type="button" class="pd-menu-item" id="pd-menu-edit" role="menuitem" onclick="closePdMenu(); editPassFromDetail()">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14.5 5.5 4 4"/></svg>
+				Edit pass
+			</button>
+			<button type="button" class="pd-menu-item" role="menuitem" onclick="closePdMenu(); shareFromDetail()">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0 4 4m-4-4L8 8"/><path d="M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13"/></svg>
+				Share link
+			</button>
+			<button type="button" class="pd-menu-item" id="pd-menu-save-new" role="menuitem" onclick="closePdMenu(); savePassAsNewFromDetail()">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="13" rx="2.5"/><path d="M7 6V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/><path d="M10 12.5h4M12 10.5v4"/></svg>
+				Save as new
+			</button>
+			<button type="button" class="pd-menu-item" id="pd-menu-scan" role="menuitem" onclick="closePdMenu(); scanAnotherPass()">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg>
+				Scan another pass
+			</button>
+			<button type="button" class="pd-menu-item pd-menu-danger" id="pd-menu-delete" role="menuitem" onclick="closePdMenu(); deletePassFromDetail()">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7m-8 0 .8 12.5h8.4L17 7"/><path d="M10 11v5M14 11v5"/></svg>
+				Delete pass
+			</button>
+		</div>
+
+		<div class="pd-scroll">
+			<button type="button" class="pd-qr" onclick="openGateFromDetail()" aria-label="Show the barcode full screen">
+				<img id="pd-qr" alt="Boarding-pass barcode">
+				<span class="pd-qr-hint">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H4.5A1.5 1.5 0 0 0 3 4.5V8M16 3h3.5A1.5 1.5 0 0 1 21 4.5V8M8 21H4.5A1.5 1.5 0 0 1 3 19.5V16M16 21h3.5a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
+					Tap for full screen
+				</span>
+			</button>
+
+			<article class="pd-card">
+				<header class="pd-card-head">
+					<div class="pd-head-main">
+						<span class="pd-label">Passenger name</span>
+						<strong id="pd-name">—</strong>
+					</div>
+					<div class="pd-head-kv">
+						<span class="pd-label">Date</span>
+						<strong id="pd-date">—</strong>
+					</div>
+					<div class="pd-head-kv">
+						<span class="pd-label">Seat</span>
+						<strong id="pd-seat">—</strong>
+					</div>
+				</header>
+				<div class="pd-card-body">
+					<div class="pd-flight">
+						<span class="pd-airline-mark" id="pd-airline-mark">
+							<img id="pd-airline-logo" class="pd-airline-logo" alt="" decoding="async">
+							<span id="pd-airline-code">--</span>
+						</span>
+						<div class="pd-flight-text">
+							<strong id="pd-flight">—</strong>
+							<span id="pd-airline-name">Airline</span>
+						</div>
+						<button type="button" class="pd-booking" id="pd-booking-copy" onclick="copyBookingRef()" title="Copy booking reference">
+							<span id="pd-booking-value">—</span>
+							<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5.5 15V6.5A2 2 0 0 1 7.5 4.5H15"/></svg>
+						</button>
+					</div>
+
+					<div class="pd-route">
+						<div class="pd-airport">
+							<span class="pd-code" id="pd-from">—</span>
+							<span class="pd-time" id="pd-dep"></span>
+							<span class="pd-city"><span class="pd-flag" id="pd-from-flag"></span><span id="pd-from-city"></span></span>
+						</div>
+						<span class="pd-arrow" aria-hidden="true">→</span>
+						<div class="pd-airport pd-airport-end">
+							<span class="pd-code" id="pd-to">—</span>
+							<span class="pd-time" id="pd-arr"></span>
+							<span class="pd-city"><span class="pd-flag" id="pd-to-flag"></span><span id="pd-to-city"></span></span>
+						</div>
+					</div>
+
+					<p class="pd-section">Also on this pass</p>
+					<div class="pd-chips" id="pd-chips"></div>
+					<p class="pd-saved" id="pd-saved">—</p>
+				</div>
+			</article>
+		</div>
+
+		<p class="pd-wallet-note hide" id="pd-wallet-note">Adding to a wallet needs the wallet service set up first — <button type="button" class="link-btn" onclick="walletFromDetail()">wallet setup</button>.</p>
+
+		<footer class="pd-actions">
+			<button type="button" class="btn btn-primary pd-edit" id="pd-primary" onclick="walletFromDetail()">Add to Wallet</button>
+			<button type="button" class="btn btn-secondary" id="pd-secondary" onclick="pdSecondaryAction()">Edit pass</button>
+		</footer>
+	</dialog>
+
+	<!-- Overwrite or keep as new -->
+	<dialog id="save-choice-dialog" class="install-dialog" aria-labelledby="save-choice-title">
+		<header class="dialog-head">
+			<h2 id="save-choice-title">Save changes</h2>
+			<button type="button" class="icon-btn" onclick="closeSaveChoice()" aria-label="Cancel saving">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+			</button>
+		</header>
+		<p class="help-lead" id="save-choice-text">This pass is already in My passes. Overwrite it or keep your changes as a new pass?</p>
+		<div class="save-choice-actions">
+			<button type="button" class="btn btn-primary" onclick="overwriteEditedPass()">Overwrite saved pass</button>
+			<button type="button" class="btn btn-secondary" onclick="saveEditedPassAsNew()">Save as new pass</button>
+			<button type="button" class="btn btn-ghost" onclick="closeSaveChoice()">Cancel</button>
+		</div>
+	</dialog>
+
+	<!-- Import options (compact headers) -->
+	<dialog id="import-dialog" class="install-dialog" aria-labelledby="import-title">
+		<header class="dialog-head">
+			<h2 id="import-title">Import a pass</h2>
+			<button type="button" class="icon-btn" onclick="closeImportDialog()" aria-label="Close import options">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+			</button>
+		</header>
+		<p class="help-lead">Start from a boarding pass you already have.</p>
+		<div class="import-list">
+			<button type="button" class="import-item" onclick="closeImportDialog(); openCameraScanner()">
+				<span class="import-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg></span>
+				<span class="import-text"><strong>Scan with the camera</strong><small>Point at an Aztec, PDF417 or QR barcode</small></span>
+			</button>
+			<button type="button" class="import-item" onclick="closeImportDialog(); triggerUpload()">
+				<span class="import-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.7" cy="9.7" r="1.5"/><path d="m4 17.5 4.6-4.6 3.4 3.4 2.6-2.6L20 18"/></svg></span>
+				<span class="import-text"><strong>Upload an image</strong><small>Photo or screenshot of a boarding pass</small></span>
+			</button>
+			<button type="button" class="import-item" onclick="closeImportDialog(); openPasteModal()">
+				<span class="import-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1.2"/><path d="M16 5h1.5A2.5 2.5 0 0 1 20 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-11A2.5 2.5 0 0 1 6.5 5H8"/><path d="M8.5 12h7M8.5 15.5h4.5"/></svg></span>
+				<span class="import-text"><strong>Paste barcode text</strong><small>A decoded BCBP string from another app</small></span>
+			</button>
+		</div>
+	</dialog>
+
+	<!-- Help / how it works -->
+	<dialog id="help-dialog" class="install-dialog help-dialog" aria-labelledby="help-title">
+		<header class="dialog-head">
+			<h2 id="help-title">How Passnivo works</h2>
+			<button type="button" class="icon-btn" onclick="closeHelpDialog()" aria-label="Close help">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+			</button>
+		</header>
+		<p class="help-lead">Passnivo builds the barcode printed on a boarding pass (IATA BCBP) from the details you enter — privately, in your browser.</p>
+		<ol class="help-steps">
+			<li><span class="help-step-num">1</span><div><strong>Fill in the pass</strong><p>Type the passenger, route and flight details. Airport and airline codes autocomplete — any valid code works.</p></div></li>
+			<li><span class="help-step-num">2</span><div><strong>Check the barcode</strong><p>Aztec suits most airlines, PDF417 legacy scanners, QR plain readers. Use <strong>Full screen</strong> at the gate.</p></div></li>
+			<li><span class="help-step-num">3</span><div><strong>Keep or share it</strong><p>Download the image, save it to My passes (offline), add it to a wallet, share it or print it.</p></div></li>
+		</ol>
+		<h3 class="help-section">Import an existing pass</h3>
+		<p class="help-copy">Use <strong>Scan pass</strong>, <strong>Upload</strong> or <strong>Paste text</strong> in the header. You can also share an image to Passnivo from another app.</p>
+		<h3 class="help-section">Tips</h3>
+		<ul class="help-tips">
+			<li><strong>My passes</strong> groups saved passes into trips and works offline.</li>
+			<li><strong>Options</strong> (top right) has dark mode, render size, the name override and the raw payload inspector.</li>
+			<li><strong>Install app</strong> (footer) opens it full-screen and keeps it working offline.</li>
+		</ul>
+		<h3 class="help-section">Keyboard shortcuts</h3>
+		<ul class="shortcut-list">
+			<li><kbd>&#8984;</kbd><kbd>S</kbd><span>Save the barcode as an image</span></li>
+			<li><kbd>&#8984;</kbd><kbd>&#8679;</kbd><kbd>S</kbd><span>Scan with the camera</span></li>
+			<li><kbd>&#8984;</kbd><kbd>&#8679;</kbd><kbd>P</kbd><span>Print the pass</span></li>
+			<li><kbd>?</kbd><span>Open this help</span></li>
+			<li><kbd>Esc</kbd><span>Close dialogs</span></li>
+		</ul>
+		<div class="dialog-actions">
+			<button type="button" class="btn btn-primary" onclick="closeHelpDialog()">Got it</button>
+		</div>
+	</dialog>
+
+	<!-- Gate mode -->
+	<dialog id="gate-dialog" class="gate-dialog" aria-label="Boarding pass at the gate">
+		<button type="button" class="gate-close" onclick="closeGateMode()" aria-label="Close gate mode">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+		</button>
+		<div class="gate-inner">
+			<p class="gate-route"><span id="gate-from">&#8212;</span><span class="gate-arrow">&#8594;</span><span id="gate-to">&#8212;</span></p>
+			<div class="gate-qr"><img id="gate-qr" alt="Boarding pass barcode"></div>
+			<p class="gate-meta" id="gate-meta">&#8212;</p>
+			<p class="gate-hint">Screen stays awake while this is open &#183; turn brightness up</p>
+		</div>
+	</dialog>
+
+	<!-- Print sheet -->
+	<div id="print-sheet"></div>
+
+	<div id="install-bar" class="install-bar hide" role="region" aria-label="Install Passnivo">
+		<span class="install-bar-icon" aria-hidden="true">
+			<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M12 8.5v7M8.5 12h7"/></svg>
+		</span>
+		<span class="install-bar-text">
+			<strong>Install Passnivo</strong>
+			<span>Full-screen, offline ready</span>
+		</span>
+		<button type="button" class="btn btn-install" onclick="installApp()">Install</button>
+		<button type="button" class="icon-btn" onclick="dismissInstallBar()" aria-label="Dismiss install prompt">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+		</button>
+	</div>
+
+	<div id="update-pill" class="update-pill hide" role="status">
+		<span>A new version is ready</span>
+		<button type="button" onclick="applyUpdate()">Reload</button>
+	</div>
+
+	<div id="drop-hint" class="drop-hint" aria-hidden="true">
+		<span>Drop an image to scan it</span>
+	</div>
+
+	<input type="file" id="qrCodeInput" accept="image/*" hidden onchange="loadQRCode(this)">
+
+	<script src="./js/vendor/qrcode-generator.js"></script>
+	<script src="./js/qr.js"></script>
+	<script src="./js/qrcode-generator.js"></script>
+	<script src="./js/scanner.js"></script>
+	<script src="./js/frontend.js"></script>
+	<script src="./js/ui.js"></script>
+	<script src="./js/pickers.js"></script>
+	<script src="./js/passes.js"></script>
+	<script src="./js/wallet.js"></script>
+	<script src="./js/passdetail.js"></script>
+	<script src="./js/data/codes.js"></script>
+	<script src="./js/suggest.js"></script>
+	<script src="./js/validate.js"></script>
+	<script src="./js/tools.js"></script>
+	<script src="./js/onboarding.js"></script>
+	<script src="./js/theme.js"></script>
+	<script src="./js/pwa.js"></script>
+</body>
+</html>

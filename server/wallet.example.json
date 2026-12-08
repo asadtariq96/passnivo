@@ -1,0 +1,25 @@
+{
+	"publicUrl": "https://your-domain.example/",
+	"apple": {
+		"passTypeIdentifier": "pass.dev.example.passnivo",
+		"teamIdentifier": "YOURTEAMID",
+		"organizationName": "Passnivo",
+		"certPath": "/etc/passnivo/certs/apple-pass.pem",
+		"keyPath": "/etc/passnivo/certs/apple-pass.key.pem",
+		"wwdrPath": "/etc/passnivo/certs/apple-wwdr.pem",
+		"keyPassword": ""
+	},
+	"google": {
+		"issuerId": "",
+		"serviceAccountPath": "/etc/passnivo/google-service-account.json",
+		"classIdSuffix": "passgen_boarding",
+		"includeClass": true
+	},
+	"walletwallet": {
+		"apiKey": "",
+		"enabled": true,
+		"logoText": "Passnivo",
+		"organizationName": "Passnivo",
+		"colorPreset": "dark"
+	}
+}
